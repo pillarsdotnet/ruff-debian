@@ -1,0 +1,13 @@
+version=4
+# NOTIFICATION, and fetching too, but NOT verification - which is why
+# debian/orig-source.sh exists. uscan can see the tags and download the
+# tarball, but ruff publishes one .sha256 per artifact rather than a single
+# sums file or a signature, which is not a shape uscan's pgpmode/checksum
+# support handles. Use "uscan --report" to learn there is a new version, then
+# debian/orig-source.sh to fetch and verify it.
+#
+# ruff releases roughly weekly, so expect this to have something to say most
+# times it is run.
+opts="filenamemangle=s%.*/(\d[\d.]*)/ruff-x86_64-unknown-linux-musl\.tar\.gz%ruff-$1.tar.gz%" \
+  https://github.com/astral-sh/ruff/releases \
+  (?:.*?/)?(\d[\d.]+)/ruff-x86_64-unknown-linux-musl\.tar\.gz debian uupdate

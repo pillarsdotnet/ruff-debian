@@ -1,0 +1,8 @@
+# Statically linked against musl ON PURPOSE: it is what upstream publishes, and
+# it is why this package has no library dependencies to declare. Building it
+# dynamically would mean building from source, which for a Rust program of this
+# size means vendoring a very large crate graph.
+ruff: statically-linked-binary [usr/bin/ruff]
+
+# Not going to Debian, so there is no ITP bug for a first upload to close.
+ruff: initial-upload-closes-no-bugs

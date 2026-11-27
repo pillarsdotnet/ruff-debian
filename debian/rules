@@ -1,0 +1,102 @@
+#!/usr/bin/make -f
+#
+# A binary repack. ruff is Rust, and building from source would mean vendoring
+# a very large crate graph; upstream publishes a statically linked musl binary
+# per target, so this packages that.
+#
+# TWO CHECKSUM FILES, AND THE DIFFERENCE MATTERS:
+#
+#   debian/upstream/checksums      upstream's own published sum. It covers the
+#                                  TARBALL, not the binary inside it - note
+#                                  that this differs from zellij, where the
+#                                  published sum covers the binary and
+#                                  checksumming the tarball looks like
+#                                  tampering. This is the authoritative check
+#                                  and debian/orig-source.sh makes it, because
+#                                  dpkg-source unpacks the orig tarball before
+#                                  this file ever runs, so the build never sees
+#                                  the tarball to check it.
+#
+#   debian/upstream/binary-sha256  the sum of the binary inside, recorded here
+#                                  rather than published by upstream. Weaker
+#                                  by itself - it attests to what was packaged,
+#                                  not to what upstream meant to ship - but it
+#                                  gives the build something to verify, and
+#                                  together with the .dsc's own record of the
+#                                  orig tarball's checksum the chain back to
+#                                  upstream's published sum is unbroken.
+#
+# NOTHING IS DOWNLOADED AT BUILD TIME. See debian/orig-source.sh.
+
+include /usr/share/dpkg/architecture.mk
+include /usr/share/dpkg/pkg-info.mk
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+
+override_dh_auto_build:
+	sha256sum --check --strict debian/upstream/binary-sha256
+	mkdir -p debian/staged
+	install -m 0755 ruff debian/staged/ruff
+	# Completions come from the binary, so they cannot drift from the
+	# version installed.
+	for shell in bash zsh fish; do \
+	    ./debian/staged/ruff generate-shell-completion $$shell \
+	        > debian/staged/ruff.$$shell; \
+	done
+	# A COMPLETE manual page, subcommands included - see the long note in
+	# debian/make-manpage.sh for why "help2man" on its own would produce a
+	# page that names ten subcommands and documents none of them.
+	./debian/make-manpage.sh ./debian/staged/ruff \
+	    "$(DEB_VERSION_UPSTREAM)" debian/staged/ruff.1
+
+override_dh_auto_install:
+	install -D -m 0755 debian/staged/ruff debian/ruff/usr/bin/ruff
+	install -D -m 0644 debian/staged/ruff.1 \
+	    debian/ruff/usr/share/man/man1/ruff.1
+	install -D -m 0644 debian/staged/ruff.bash \
+	    debian/ruff/usr/share/bash-completion/completions/ruff
+	install -D -m 0644 debian/staged/ruff.zsh \
+	    debian/ruff/usr/share/zsh/vendor-completions/_ruff
+	install -D -m 0644 debian/staged/ruff.fish \
+	    debian/ruff/usr/share/fish/vendor_completions.d/ruff.fish
+
+override_dh_auto_test:
+	# A checksum says the bytes are right; this says they run here.
+	./debian/staged/ruff --version
+	# And that it actually works, on a file with a known defect: an unused
+	# import is F401, which ruff must report.
+	#
+	# --isolated IS NOT OPTIONAL HERE, and leaving it out is how this test
+	# first failed. Without it ruff walks up from the file looking for
+	# configuration and finds whatever the build host happens to have -
+	# measured on this machine, it picked up rules from outside the source
+	# tree entirely and reported implicit-namespace-package and
+	# undocumented-public-module on a one-line file. A package build whose
+	# result depends on the builder's dotfiles is not a build.
+	#
+	# It also changes what the assertion can look for: that ambient
+	# configuration selected rule NAMES for output, so the run printed
+	# "unused-import" and a grep for F401 found nothing while ruff was
+	# working perfectly. The JSON form carries both, and "code" is the
+	# stable field to assert on.
+	mkdir -p debian/staged
+	printf 'import os\n' > debian/staged/selftest.py
+	./debian/staged/ruff check --isolated --no-cache --select F401 \
+	    --output-format json debian/staged/selftest.py 2>&1 \
+	    | grep -q '"code": "F401"' \
+	    || { echo "ruff did not report F401 on an unused import" >&2; exit 1; }
+
+override_dh_auto_clean:
+	rm -rf debian/staged
+
+# Statically linked: nothing dynamic to scan, and leaving this enabled would
+# leave ${shlibs:Depends} unresolved and emit an empty Depends field.
+override_dh_shlibdeps:
+
+# Upstream ships it stripped already - measured, "file" reports "stripped",
+# unlike viu's binary in this estate which is not and which that package
+# therefore does strip.
+override_dh_strip:
