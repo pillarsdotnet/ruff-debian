@@ -90,20 +90,26 @@ override_dh_auto_build:
 	# offline it could not anyway - this turns a silent resolution difference
 	# into a failure.
 	#
-	# ONLY THE ONE BIN THIS PACKAGE INSTALLS, and here that is a memory limit
-	# rather than a tidiness preference. A full workspace build also compiles
-	# ty, ty_server, ty_ide, ty_completion_bench, ty_completion_eval,
-	# ruff_wasm, ruff_benchmark, ruff_dev and mdtest - none of which is
-	# installed - and then links them all with "-C lto=fat". Measured
-	# 2026-12-09 in a 4 GB container, that is killed partway through the link:
+	# ONLY THE ONE BIN THIS PACKAGE INSTALLS. A full workspace build also
+	# compiles ty, ty_server, ty_ide, ty_completion_bench, ty_completion_eval,
+	# ruff_wasm, ruff_benchmark, ruff_dev and mdtest, none of which is
+	# installed, and then links them all with "-C lto=fat". On a four-core
+	# machine that is a long time spent on output nobody receives, which is
+	# reason enough - uv and atuin restrict their builds the same way.
+	#
+	# IT ALSO CUTS PEAK MEMORY, though the first version of this note went
+	# further than the measurement did and the correction is worth keeping.
+	# What was measured on 2026-12-09 is that a workspace build dies in a 4 GB
+	# container on a 16-core host:
 	#
 	#   thread 'main' panicked at src/rustc_wrapper.rs:35:10:
 	#   rustc was terminated by a deadly signal
 	#
-	# A "deadly signal" there is the cgroup out-of-memory killer, and 4 GB is
-	# not an arbitrary ceiling to raise: racknerd, which runs the real build,
-	# has 4 GB in total. So the workspace build cannot succeed where it
-	# matters, and restricting the build is the fix rather than a workaround.
+	# That signal is the cgroup out-of-memory killer, and cargo had sized its
+	# job count from 16 visible CPUs - so sixteen rustc processes shared 4 GB.
+	# racknerd, which runs the real build, has 4 GB AND four cores, so it
+	# would run four. Whether the workspace build fits there is untested; the
+	# claim that it "cannot succeed" was not established and is withdrawn.
 	PATH="$(RUST_BIN):$$PATH" cargo auditable build --release --locked --offline \
 	    --bin ruff
 	# A build that produced no audit section would scan as nothing and pass,
