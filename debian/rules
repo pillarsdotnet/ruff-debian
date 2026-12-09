@@ -93,23 +93,35 @@ override_dh_auto_build:
 	# ONLY THE ONE BIN THIS PACKAGE INSTALLS. A full workspace build also
 	# compiles ty, ty_server, ty_ide, ty_completion_bench, ty_completion_eval,
 	# ruff_wasm, ruff_benchmark, ruff_dev and mdtest, none of which is
-	# installed, and then links them all with "-C lto=fat". On a four-core
-	# machine that is a long time spent on output nobody receives, which is
-	# reason enough - uv and atuin restrict their builds the same way.
+	# installed, and then links them all with "-C lto=fat", which is a long
+	# time spent on output nobody receives - uv and atuin restrict their
+	# builds the same way.
 	#
-	# IT ALSO CUTS PEAK MEMORY, though the first version of this note went
-	# further than the measurement did and the correction is worth keeping.
-	# What was measured on 2026-12-09 is that a workspace build dies in a 4 GB
-	# container on a 16-core host:
+	# IT ALSO KEEPS THE BUILD INSIDE ITS MEMORY LIMIT. Measured 2026-12-09, a
+	# workspace build dies in a 4 GiB container on a 16-core host:
 	#
 	#   thread 'main' panicked at src/rustc_wrapper.rs:35:10:
 	#   rustc was terminated by a deadly signal
 	#
-	# That signal is the cgroup out-of-memory killer, and cargo had sized its
-	# job count from 16 visible CPUs - so sixteen rustc processes shared 4 GB.
-	# racknerd, which runs the real build, has 4 GB AND four cores, so it
-	# would run four. Whether the workspace build fits there is untested; the
-	# claim that it "cannot succeed" was not established and is withdrawn.
+	# That signal is the cgroup out-of-memory killer: cargo sized its job
+	# count from 16 visible CPUs, so sixteen rustc processes shared 4 GiB.
+	#
+	# THAT IS THE CI ENVIRONMENT, not an artifact of a developer's machine,
+	# and two earlier versions of this note had it wrong in opposite
+	# directions. The builds do not run on the forge. acermagic is the only
+	# host with forgejo_runner_enabled true, racknerd carries runner settings
+	# with it false, and acermagic has 16 cores; roles/forgejo sets the job
+	# container's --memory from forgejo_runner_container_memory, which
+	# host_vars gives as 4g there, and passes no --cpus at all. So a CI job
+	# gets exactly what was measured: every core of a 16-core host inside a
+	# 4 GiB cgroup. Checked against the live runner configuration rather than
+	# inferred from where the forge happens to be served.
+	#
+	# The restriction therefore earns its place on memory grounds as well as
+	# on time. What remains untested is only the uninteresting question of
+	# whether the workspace build would fit if cargo were told to run fewer
+	# jobs - see uv's debian/cargo-jobs.sh, which caps parallelism from the
+	# cgroup limit and is the general form of this fix.
 	PATH="$(RUST_BIN):$$PATH" cargo auditable build --release --locked --offline \
 	    --bin ruff
 	# A build that produced no audit section would scan as nothing and pass,
