@@ -108,9 +108,9 @@ override_dh_auto_build:
 	#
 	# THAT IS THE CI ENVIRONMENT, not an artifact of a developer's machine,
 	# and two earlier versions of this note had it wrong in opposite
-	# directions. The builds do not run on the forge. acermagic is the only
-	# host with forgejo_runner_enabled true, racknerd carries runner settings
-	# with it false, and acermagic has 16 cores; roles/forgejo sets the job
+	# directions. The builds do not run on the forge. the CI host is the only
+	# host with forgejo_runner_enabled true, a second host carries runner settings
+	# with it false, and the CI host has 16 cores; roles/forgejo sets the job
 	# container's --memory from forgejo_runner_container_memory, which
 	# host_vars gives as 4g there, and passes no --cpus at all. So a CI job
 	# gets exactly what was measured: every core of a 16-core host inside a
